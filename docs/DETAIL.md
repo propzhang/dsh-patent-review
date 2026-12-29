@@ -33,9 +33,9 @@
 
 ## 隐私
 
-- `strict`：代码层白名单，仅本地解析 + 本地缓存/`localCn`（占位）/调用方传入的 `seed_hits`；外呼请求数 = 0。
+- `strict`：代码层白名单，仅本地解析 + 本地缓存/`localCn`（占位）/调用方传入的 `seed_hits`；外呼请求数 = 0。对 review/compare/parse、search/get/expand、config test 全部生效（search 只读缓存+webSearch 跳过；get/expand 只读缓存、未命中 CACHE_MISS；strict 下 refresh=true 触发 PRIVACY_VIOLATION；test 不探测）。
 - `standard`：只发送派生检索词/分类号/公开号，绝不把权利要求或说明书全文放进外部检索 query；每次外呼记入 `audit.jsonl`（URL 中 key 参数脱敏）。
-- `auto`：无公开号/草稿关键词/公开日晚于今天 → `strict`；已公开 → `standard`。
+- `auto`：无公开号/公开日缺失（仅正文或文件名提到公开号不算已公开证明；显式 publication_number 输入除外）/草稿关键词/公开日晚于今天 → `strict`；已公开 → `standard`。残余风险：正文同时含公开号与早于今天的公开日仍可能被判 standard，未公开稿请显式 strict/offline。
 - `strict` 不等于「主模型本地」：普通会话中模型仍可能看到附件内容与工具返回；未公开申请建议用 `/patent review <path> --offline` 命令通道，不经过模型。
 - 凭据存 `~/.dsh/patent-review/credentials.json`（0600）或环境变量；只写不回显、不写报告/日志/缓存（测试覆盖）。
 
@@ -47,6 +47,10 @@
 - 证据对照只做逐字/归一化空白匹配与关键词部分命中；不做语义/等同/隐含公开/结合启示判断；`partial` 不是公开结论；A26.3/A26.4 不自动判定。
 - 标准模式下未做 CNIPA 权威库核验；法律状态以 CNIPA 登记/公报为准。
 - EPO OPS/USPTO 为按官方接口文档的尽力实现，无凭据不联网；个人邮箱注册的 OPS key 可能被拒；未做付费额度统计。
-- 设置页真实 GUI 未实测；`concurrency` 配置未实际限流并发；`patent_review` 各源并发、单源查询顺序执行。
+- 设置页真实 GUI 未实测；`concurrency` 已接入 `patent_review` 源间 mapLimit 限流（1–8；单源查询顺序执行）。Google 关键词查询遇 503 反自动化 HTML 会本次运行熔断（blocked），失败/重试尝试均计入外呼审计。详情页公开日优先 citation_publication_date/itemprop=publicationDate（DC.date 仅兜底），priority/filing 从 meta/itemprop 解析。
+- 抵触申请按「同国、申请日 < 本申请申请日、公开日 ≥ 本申请申请日」判定（缺本申请申请日时以 cutoff 近似并标注日期来源；缺申请日晚公开列 conflictUnknown；他国不混入）。`patent_compare` 强制 cutoff 过滤候选，缺 cutoff 返回 needsInput 且 0 外呼、不输出 X/Y。
+- 证据命中=精确逐字或 NFKC/空白折叠归一化；仅大小写/去空白归一化后一致者降为「部分（归一化命中）」，不计入 X/Y；Y 的 50% 门槛只按 hit 计；quote 窗口以命中 span 为中心且必须包含完整特征（长特征全文保留）。
+- 安全：报告/CSV 转义外部文本；`patent_report` 限制在报告根目录或本插件生成的报告目录，拒绝 case_id 穿越，export/out_dir 不覆盖既有文件；`pythonPath` 仅允许存在的 Python 解释器绝对路径；凭据/错误/日志经 redactSecrets 脱敏；auto 模式不再因正文引用公开号或文件名含公开号就判 standard（需显式 publication_number 或有公开日）；`allow_online:true` 是显式 override，但配置 privacyMode=strict 不可绕过。bridge 额外校验 Origin/Sec-Fetch-Site/Content-Type（带浏览器头时）。
+- 工具 schema `features_json`/`seed_hits` 为 string | array<object> | object；`---SEED_HITS_JSON---` 的 status 按源聚合（ok/partial/error/blocked/timeout/disabled…）并带失败源 note；`sources:[]` 视为 0 源；seed 未提供 fetchedAt 时证据/报告不写当前时间。
 - PDF 解析依赖 Python + `pypdf`（可用 `pythonPath`/`DSH_PATENT_PYTHON`）；无后端时报错明确、测试自动 skip；扫描件需 OCR。
 - 测试 fixtures 为合成数据，仅用于离线确定性测试；真实联网仅做过 1 次 Google Patents 详情冒烟（2026-12-29，成功）。

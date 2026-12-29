@@ -70,10 +70,10 @@
             "patent": {
               "publication_number": "CN113444555A",
               "title": "一种钠离子电池正极极片",
-              "assignee": "深圳某某科技有限公司",
-              "publication_date": "2022-01-15",
-              "priority_date": "2021-10-01",
-              "filing_date": "2021-10-01",
+          "assignee": "深圳某某科技有限公司",
+          "publication_date": "2023-01-01",
+          "priority_date": "2022-06-01",
+          "filing_date": "2022-06-01",
               "ipc": ["H01M4/62"],
               "snippet": "正极极片包括集流体和设置在集流体至少一侧表面的活性物质层。"
             }

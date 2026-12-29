@@ -172,12 +172,26 @@ test('证据匹配：逐字/空白归一化命中 → 摘录+位置+URL+抓取�
   assert.equal(hit.evidence[0].fetchedAt, fetchedAt)
   assert.equal(hit.evidence[0].matchType, 'verbatim')
 
-  // 空白归一化命中（权要里换行/多空格、全角符号）
+  // 空白归一化命中（全角/NFKC 归一化，大小写与字符不变）→ 仍为逐字命中
+  const fullWidth = [{ kind: 'claim', label: '权利要求1', claimNo: 1, text: '1. 一种钠离子电池的正极极片，其特征在于，包括集流体和设置在所述集流体至少一侧表面的活性物质层；所述活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂；所述钠离子电池正极活性材料的平均粒径为２μm至８μm；所述活性物质层的单侧厚度为４０μm至９０μm。' }]
+  const hitNfkc = matchFeature(FEATURES[3], fullWidth, { url, fetchedAt })
+  assert.equal(hitNfkc.status, 'hit')
+  assert.equal(hitNfkc.evidence[0].matchType, 'verbatim_normalized_whitespace')
+  assert.equal(hitNfkc.evidence[0].grade, 'normalized_whitespace')
+  assert.ok(hitNfkc.evidence[0].quote.includes('平均粒径'))
+  // 仅“去空白/大小写”归一化后一致：降级为部分（归一化命中，需人工确认），不计入 X/Y
   const spaced = [{ kind: 'claim', label: '权利要求1', claimNo: 1, text: '1. 一种钠离子电池的正极极片，其特征在于，包括集流体和设置在所述集流体至少一侧表面的\n  活性物质层；所述活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂；所述钠离子电池正极活性材料的平均粒径为 2μm 至 8μm；所述活性物质层的单侧厚度为 40μm 至 90μm。' }]
   const hit2 = matchFeature(FEATURES[3], spaced, { url, fetchedAt })
-  assert.equal(hit2.status, 'hit')
-  assert.ok(['verbatim_normalized_whitespace', 'verbatim_normalized_whitespace_tight'].includes(hit2.evidence[0].matchType))
+  assert.equal(hit2.status, 'partial')
+  assert.equal(hit2.normalizedOnly, true)
+  assert.equal(hit2.evidence[0].kind, 'normalized')
+  assert.equal(hit2.evidence[0].matchType, 'verbatim_normalized_whitespace_tight')
+  assert.equal(hit2.evidence[0].exactSubstring, false)
   assert.ok(hit2.evidence[0].quote.includes('平均粒径'))
+  // 大小写差异（英文）同样降级，不参与 X/Y
+  const caseOnly = matchFeature({ id: 'FX', text: 'SODIUM ION BATTERY', keywords: ['sodium'] }, [{ kind: 'claim', label: '权利要求1', claimNo: 1, text: 'A sodium ion battery positive electrode' }], { url, fetchedAt })
+  assert.equal(caseOnly.status, 'partial')
+  assert.equal(caseOnly.evidence[0].matchType, 'verbatim_normalized_case')
   assert.equal(normalizeForMatch('A  B\nC'), 'a b c')
   assert.equal(normalizeTight('A B C'), 'abc')
 

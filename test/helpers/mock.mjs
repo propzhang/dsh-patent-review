@@ -27,6 +27,9 @@ const DETAIL_FILES = {
   CN110123456A: 'gp-D1.html',
   CN111222333A: 'gp-D2.html',
   CN112333444A: 'gp-D3.html',
+  CN115832199A: 'gp-D4.html',
+  CN115832199B: 'gp-real-meta.html',
+  CN113444555A: 'gp-D4.html',
 }
 
 export async function startMock() {
@@ -35,6 +38,8 @@ export async function startMock() {
     counts: {},
     failNext: {},
     delayMs: 0,
+    active: 0,
+    maxActive: 0,
     close: async () => {},
     base: '',
     endpoints: {},
@@ -57,12 +62,17 @@ export async function startMock() {
     else if (p.startsWith('/api/v1/patent/')) key = 'uspto'
     state.requests.push({ method: req.method, path: p, url: req.url, key, at: Date.now() })
     state.counts[key] = (state.counts[key] || 0) + 1
+    state.active += 1
+    state.maxActive = Math.max(state.maxActive, state.active)
+    res.on('finish', () => {
+      state.active = Math.max(0, state.active - 1)
+    })
     if (state.delayMs) await new Promise((r) => setTimeout(r, state.delayMs))
     const fail = state.failNext[key]
     if (fail && fail.times > 0) {
       fail.times -= 1
-      res.writeHead(fail.status || 503, { 'Content-Type': 'text/plain' })
-      res.end('mock failure')
+      res.writeHead(fail.status || 503, { 'Content-Type': fail.contentType || 'text/plain' })
+      res.end(fail.body ?? 'mock failure')
       return
     }
     try {

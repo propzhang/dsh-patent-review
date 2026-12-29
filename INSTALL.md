@@ -1,4 +1,4 @@
-# 安装指南（@local/dsh-patent-review v0.1.0）
+# 安装指南（@local/dsh-patent-review v0.1.1）
 
 > 适用：DeepSeek Harness（DSH）`^0.4.0-rc.1`，Node.js ≥ 22。本插件**零 npm 运行时依赖**（Host 只用 Node 内置模块，客户端只用浏览器模块表的 `react`），不需要 `schemastery`/`cosmokit`/`@standard-schema/spec`。
 
@@ -24,7 +24,7 @@ Copy-Item "$p\package.json","$p\cordis.patch.yml","$p\pnpm-lock.yaml" $bak
 plugin_manager action="install_bundle" target="github:propzhang/dsh-patent-review"
 ```
 
-- 仓库：<https://github.com/propzhang/dsh-patent-review>（public，`main`，tag `v0.1.0`）。
+- 仓库：<https://github.com/propzhang/dsh-patent-review>（public，`main`，tag `v0.1.1`）。
 - 安装后 profile `package.json` 的 `dependencies` 会增加 `@local/dsh-patent-review`（`github:propzhang/dsh-patent-review` 或 `git+https://…`），`dsh.profile.bundles` 会增加 `@local/dsh-patent-review`。
 - 若机器需要代理访问 GitHub：让 DSH 的进程环境带 `HTTPS_PROXY`/`HTTP_PROXY`（或按本机现有插件安装惯例配置）；插件本身不设代理。
 - 若 `install_bundle` 因网络/打包失败：改用方式 B，并如实记录原因。
@@ -47,7 +47,7 @@ plugin_manager action="install_bundle" target="link:<本地插件目录>/dsh-pat
 ```text
 # 1) 插件清单：bundle 已安装且 enabled（无 error）
 plugin_manager action="list_bundles"
-# 期望包含：@local/dsh-patent-review  v0.1.0  enabled / installed（无 error）
+# 期望包含：@local/dsh-patent-review  v0.1.1  enabled / installed（无 error）
 
 # 2) 插件项：patent-review 已注册（active 表示 Host 已加载）
 plugin_manager action="list_plugins"
@@ -64,7 +64,7 @@ plugin_manager action="list_plugins"
 ```powershell
 cd <插件目录>
 node scripts/smoke.mjs          # 期望输出 SMOKE_OK，报告节 A–G，外呼请求数 0
-node --test test/*.test.mjs     # 期望 tests 60 / pass 60 / fail 0（Node >= 22；PDF 用例无 pypdf 时自动 skip）
+node --test test/*.test.mjs     # 期望 tests 93 / pass 93 / fail 0（Node >= 22；PDF 用例无 pypdf 时自动 skip）
 ```
 
 可选真实联网冒烟（低频 1 次；需要本机能访问 Google Patents，必要时给 Node 进程设代理并 `NODE_USE_ENV_PROXY=1`）：

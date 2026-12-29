@@ -108,7 +108,7 @@ test('settings bridge: state/save/health/unknown/invalid; secrets never echoed',
     const h = await call({ op: 'health' })
     assert.equal(h.status, 200)
     assert.equal(h.json.ok, true)
-    assert.equal(h.json.version, '0.1.0')
+    assert.equal(h.json.version, '0.1.1')
     const st = await call({ op: 'state' })
     assert.equal(st.status, 200)
     assert.equal(st.json.ok, true)
@@ -130,7 +130,7 @@ test('settings bridge: state/save/health/unknown/invalid; secrets never echoed',
     // Read config back with fresh service (same dataDir) -> same values, still masked, Host search sees same config.
     const { service: fresh } = makeService({ mock, dataDir, patch: null })
     const bridge2 = createConnectionBridge({ service: fresh })
-    const req = new Request('http://x/api/patent-review', { method: 'POST', body: JSON.stringify({ op: 'state' }) })
+    const req = new Request('http://x/api/patent-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'state' }) })
     const st2 = await (await bridge2.handleJson(req)).json()
     assert.equal(st2.config.searchDepth, 'deep')
     assert.equal(st2.sources.epoOps.enabled, true)
@@ -163,7 +163,7 @@ test('bridge test op reports tested sources and updates source health without se
   try {
     const { service } = makeService({ mock, patch: { sources: { ...OFF, googlePatents: true } } })
     const bridge = createConnectionBridge({ service })
-    const req = new Request('http://x/api/patent-review', { method: 'POST', body: JSON.stringify({ op: 'test', source: 'googlePatents' }) })
+    const req = new Request('http://x/api/patent-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'test', source: 'googlePatents' }) })
     const json = await (await bridge.handleJson(req)).json()
     assert.equal(json.ok, true)
     assert.equal(json.tested.googlePatents.status, 'ok')
@@ -294,7 +294,7 @@ test('client module: factory returns settings.section registration and page comp
 test('package manifest: zero runtime deps, client export, dsh manifest, engines', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, '@local/dsh-patent-review')
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, '0.1.1')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.exports['.'], './lib/index.js')
   assert.equal(pkg.exports['./client'], './client.js')

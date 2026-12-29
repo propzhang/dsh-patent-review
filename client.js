@@ -239,7 +239,7 @@ window.__ModuleLoader__.load({
             return h('label', { key: field, style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.sub } },
               KEY_LABELS[field] || field,
               h(TextInput, {
-                type: 'password', value: (props.creds[grp] && props.creds[grp][field]) || '',
+                type: 'password', autoComplete: 'new-password', value: (props.creds[grp] && props.creds[grp][field]) || '',
                 placeholder: fromFile ? '已配置（留空保持）' : '未配置（输入后点保存）', width: 200,
                 onChange: function (v) { props.onCred(grp, field, v); },
               })

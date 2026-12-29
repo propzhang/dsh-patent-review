@@ -88,7 +88,7 @@ test('plugin apply(): 注册 8 工具 + /patent 命令 + skill + 系统提示段
   const health = await call({ op: 'health' })
   assert.equal(health.status, 200)
   assert.equal(health.json.ok, true)
-  assert.equal(health.json.version, '0.1.0')
+  assert.equal(health.json.version, '0.1.1')
   const save = await call({ op: 'save', patch: { searchDepth: 'fast' }, credentials: { uspto: { apiKey: 'APPLY-TOP-SECRET-KEY' } } })
   assert.equal(save.status, 200)
   assert.equal(save.json.config.searchDepth, 'fast')
@@ -145,8 +145,8 @@ test('review 抵触申请待确认（公开日≥cutoff 缺申请日）：单列
   const claim = '1. 一种钠离子电池的正极极片，其特征在于，包括集流体和设置在所述集流体至少一侧表面的活性物质层；所述活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂；所述钠离子电池正极活性材料的平均粒径为2μm至8μm；所述活性物质层的单侧厚度为40μm至90μm。'
   const seeds = [
     { publicationNumber: 'CN110123456A', title: 'D1', publicationDate: '2019-08-13', applicationDate: '2019-08-13', source: 'seed', claims: [{ no: 1, text: claim }] },
-    { publicationNumber: 'CN113444555A', title: '真抵触申请', publicationDate: '2022-01-15', applicationDate: '2021-10-01', source: 'seed' },
-    { publicationNumber: 'CN119999999A', title: '缺申请日的晚公开', publicationDate: '2022-06-01', source: 'seed' },
+    { publicationNumber: 'CN113444555A', title: '真抵触申请', publicationDate: '2023-01-01', applicationDate: '2022-06-01', source: 'seed' },
+    { publicationNumber: 'CN119999999A', title: '缺申请日的晚公开', publicationDate: '2023-01-01', source: 'seed' },
     { publicationNumber: 'CN114555666A', title: '公开日在 cutoff 后且申请日也在后', publicationDate: '2022-03-01', applicationDate: '2021-12-01', source: 'seed' },
     { publicationNumber: 'CN118888888A', title: '仅公开年', publicationDate: '2020', source: 'seed' },
   ]
@@ -183,7 +183,7 @@ test('client settings page: 加载态与已加载态均可渲染（stub React，
     assert.ok(captured)
     const dataDir = tempDir('dsh-pr-client-')
     const svc = createService({ dataDir, log: () => {} })
-    const state = { ok: true, action: 'state', version: '0.1.0', ...svc.configStore.getPublicConfig() }
+    const state = { ok: true, action: 'state', version: '0.1.1', ...svc.configStore.getPublicConfig() }
     const form = JSON.parse(JSON.stringify(state.config))
     const collect = (node, out = []) => {
       if (node === null || node === undefined || node === false) return out

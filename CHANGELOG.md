@@ -2,6 +2,45 @@
 
 本项目遵循语义化版本；日期为 Asia/Shanghai。
 
+## [0.1.1] — 2026-12-29
+
+安全、数据源与证据链加固版本。合并三路独立审计（pc-home / desktop-work / security）的 P0/P1 修复；**strict 语义、报告落盘与 auto 隐私判定有向后不兼容的收紧**。测试 **93 pass / 0 fail**（原 60 + audit-b 5 + audit 16 + desktop-fixes 2 + security 10，离线 mock 零外网）；离线 `scripts/smoke.mjs` 输出 `SMOKE_OK`。
+
+### 安全 / 隐私（不兼容收紧）
+- **strict 对所有入口强制生效**（security P0-1 / pc-home P0-1 / DW-P0-1）：`patent_search`/`patent_get`/`patent_expand`/`patent_compare`/`patent_review`/`patent_parse`/`patent_config test` 在 `privacyMode=strict` 或 `offline:true`/`privacy:"strict"` 下零外呼；search 只读缓存（webSearch 跳过、未命中 `no_results`），get/expand 只读缓存（未命中 `CACHE_MISS`，不抛笼统 503），`test` 不探测；strict 下 `refresh:true` 真实抛出 `PRIVACY_VIOLATION`；源适配器层加 privacy gate 防未来漏传。
+- **提示词侧防误派**（DW-P0-1）：skill 与系统提示明确 strict/未公开/offline **禁止派子智能体**；只有主智能体明确告知公开 `standard` 时子智能体才可调 `patent_search`，否则回传 `strict_blocked` 且不外呼；动态路由文字带当前 `privacy` 模式。
+- **auto 隐私误判修复**（security P0-2）：仅正文/文件名出现公开号、或缺少公开日（非显式 `publication_number` 输入）不再判 standard；文件名公开号按草稿处理；`allow_online:true` 仍是显式 override，但配置 `privacyMode=strict` 不可绕过。残余风险：正文同时给出公开号与早于今天的公开日仍可能 standard，未公开稿请显式 strict/offline。
+- **报告与路径硬化**（security P0-3/P1-5）：`out_dir` 已存在且非空时写入新 `run-…` 子目录不覆盖；`patent_report` 仅允许报告根目录内或带本插件 `plugin.name` 的目录，`case_id` 拒绝 `..`/路径分隔符，export 到非空目录写新子目录且拒绝覆盖同名文件。
+- **`pythonPath` 白名单**（security P1-4）：仅接受存在且 basename 为 Python 解释器的绝对路径；applyPatch、getConfig（手改 config.json 无效）、findPythonCandidates（含环境变量）均校验。
+- **脱敏加强**（security P2-1/2）：`redactSecrets` 覆盖 JSON/camelCase/OAuth/short/bare `sk-`/`ck-`/`cs-`/`tok-`/URL `?key=`，并用于 web.search 异常、testConnection、sourceHealth、runtime-state、bridge/command 日志与错误回显。
+- **设置桥纵深防御**（DW-P1-3）：`/api/patent-review` 在 DSH `/api` 认证之上，校验 Origin 若存在必须同源、`Sec-Fetch-Site` 必须 same-origin/none、带浏览器头时 Content-Type 必须 JSON；无头本机 CLI 调用保留（主要依赖 DSH 认证层）。
+- **凭据输入框**加 `autoComplete='new-password'`（security P2-5）；`package.json files` 补 `CHANGELOG.md`。
+
+### 数据源 / 报告 / 证据链
+- **报告转义**（pc-home P0-2）：`esc()` 转义 `& < > "`、`|`、换行，覆盖 A–G 全部外部字段（标题/申请人/摘录/URL/报错/seed）；CSV 中和公式注入前缀；`matrix.json`/`candidates.json` 保留原文供核对。
+- **Google 503 反自动化熔断**（pc-home P0-3）：识别 503 或 200 HTML 反自动化页后本次运行对该源熔断（不重试、不跑剩余检索式，后续标 `blocked`/`skipped`），`sourceStatus` 标 `blocked` 并提示改用官方 web_search/OpenAlex+`seed_hits` 或稍后重试；冷却/新实例可恢复；详情同样熔断。
+- **外呼审计按实际尝试计数**（pc-home P1-8 / security P2-3）：`requests`/`outboundRequests` = 实际 HTTP 尝试数（含失败/重试/目标详情/候选详情/compare/EPO OAuth token 请求），与 audit 逐条对应；`http.js` 所有错误（HTTP/超时/网络）挂 `attempts`；`queries.json` 记录 `tries`、blocked 状态。
+- **quote 窗口包含命中特征**（pc-home P0-4）：证据摘录以命中 span 为中心（320–600 字，含完整特征；超长特征全文保留），支持归一化命中映射回原文字符；去掉报告 500 字二次截断。
+- **抵触申请基准日与法域**（pc-home P1-5）：改为「同国、申请日 < 本申请申请日、公开日 ≥ 本申请申请日」；申请日优先取本申请申请日，缺省时回退 cutoff 并在 `dateContext`/报告标注；缺申请日晚公开列 `conflictUnknown`；他国不混入本国抵触；目标自身不参与。报告 B.1/日期上下文文案同步。
+- **`patent_compare` 日期过滤**（pc-home P1-6）：缺 cutoff 返回 `needsInput`、0 外呼、不输出 X/Y；有 cutoff 时按候选详情公开日/申请日过滤，公开日 ≥ cutoff、unknown、抵触申请、待审自身 `dateEligible:false` 不参与 X/Y，行内给 `dateStatus`/`dateReason`，并输出 compare 的 `outboundRequests/outboundAudit`。
+- **缺 cutoff 先询问、0 外呼**（pc-home P1-7）：`review` 在抓目标详情前预检 cutoff，缺失立即 needsInput（0 请求）；已有 cutoff 且仅公开号输入时 standard 才抓目标详情，strict 不抓。公开号+cutoff+文本/features 仍可用。
+- **HTML 详情日期**（pc-home P1-9）：公开日优先 `citation_publication_date` → `itemprop=publicationDate` → 限定 scheme 的 DC.date → 无 citation 时 DC.date 兜底；解析 `citation_priority_date`/`citation_filing_date`/`itemprop=priorityDate/filingDate`；`mergeTargetDetail` 补优先权日/申请日并记录来源。真实 XHR 公开日 2024-09-06/优先权日与申请日 2022-12-02 由 fixture `gp-real-meta.html` 验证（本次真实详情页 503 未能重抓）。
+- **归一化口径**（pc-home P1-10）：`hit` = 精确逐字或 NFKC/空白折叠归一化（大小写保留）；仅大小写或去空白归一化一致降为 `partial`（`kind:"normalized"`、`normalizedOnly:true`、note 不计入 X/Y）；summary 增 `exactHits/normalizedHits/normalizedOnly/hitCoverage`；报告/格式文案与图例同步。
+- **Y 判定收紧**：50% 门槛只按逐字 hit（含空白归一化）计，关键词 partial 不计入；`yCandidates` 增 `weightedCoverage/partialFeatures` 与说明。
+- **`sources:[]`** 视为 0 源（仅 undefined/null/`auto` 表示全部启用）；**`seed_hits` 无 fetchedAt** 不再写当前时间（`origin:'seed'`、`fetchedAtProvided:false`，报告标「seed（未提供抓取日）」）；**`concurrency`** 接入 review 源间 `mapLimit`（1–8，1 时串行）；`parseGoogleXhr` 支持真实 `family_metadata`（对象/数组/字符串），并如实注明真实 XHR 无 IPC/CPC；OPS 命名空间（`@country/@doc-number/@kind`、`ops:*:date`）与 USPTO `publicationBag/applicationStatusBag` 兼容。
+- **工具契约**（DW-P1-1/2）：`features_json`/`seed_hits` schema 改 `oneOf: string | array<object> | object`；`---SEED_HITS_JSON---` 的 `status` 按源聚合最差（ok/partial/error/blocked/timeout/disabled/not_configured…）并带失败源 `note`。
+- **版本**：`package.json`/`PLUGIN_VERSION`/工具与桥默认/客户端 fallback 统一 `0.1.1`；README/INSTALL/docs 同步。
+
+### 测试
+- 新增 `test/audit-b.test.mjs`（5 项）、`test/audit.test.mjs`（16 项）、`test/desktop-fixes.test.mjs`（2 项）、`test/security.test.mjs`（10 项）；`test/helpers/mock.mjs` 支持自定义失败 body/content-type、并发计数、新增详情 fixture（`gp-D4.html`/`gp-real-meta.html`）；`sources.test`/`evidence.test`/`plugin.test` 相关断言随新行为更新（版本号、失败尝试计数、`requests` 语义、归一化降级、抵触申请日期基准、缺 cutoff 零外呼）。
+- 真实联网验证见交付报告 `patent-review-plugin-v0.1.1-fix-20261229.md`（本次 Google 详情/关键词 503，未重抓；公开号 XHR 记录与熔断行为如实记录）。
+
+### 已知限制（v0.1.1）
+- Google Patents 关键词/详情仍可能被 503 反自动化拦截并熔断；真实详情页本次未重抓，详情日期依赖 meta/itemprop 解析与合成 fixture。
+- EPO OPS / USPTO 仅 mock 验证（解析器已兼容命名空间/字段，但真实凭据未实测）；`localCn` 仍为占位。
+- Windows 下 `credentials.json` 的 0600 不生效，依赖目录 ACL；设置页真实 GUI 未自动化验证（仅 stub 渲染 + 桥单测）；真实多子智能体端到端未跑。
+- auto 模式对「正文同时含公开号与早于今天的公开日」的未公开稿仍可能误判 standard（建议显式 strict/offline，或使用 `/patent review --offline`）。
+
 ## [0.1.0] — 2026-12-29
 
 首个公开版本（DSH 0.4 插件，零 npm 运行时依赖）。
