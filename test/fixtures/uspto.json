@@ -1,0 +1,14 @@
+{
+  "totalNumFound": 1,
+  "patentFileWrapperDataBag": [
+    {
+      "applicationNumberText": "17/123456",
+      "publicationNumber": "US20230123456A1",
+      "inventionTitle": "Sodium ion battery positive electrode sheet",
+      "filingDate": "2021-06-01",
+      "publicationDate": "2023-04-20",
+      "applicantBag": [{ "applicantName": "Example Battery Corp." }],
+      "ipcClassificationBag": [{ "ipcCode": "H01M 4/62" }]
+    }
+  ]
+}

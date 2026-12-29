@@ -1,0 +1,12 @@
+node_modules/
+reports/
+cache/
+*.log
+.env
+credentials*
+*.tmp
+test/tmp/
+test/.tmp/
+smoke-out/
+.DS_Store
+Thumbs.db

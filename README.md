@@ -1,0 +1,344 @@
+# 专利审查助手（@local/dsh-patent-review）
+
+DeepSeek Harness（DSH）0.4 插件：对一份待审专利做**本地解析 → 拆独立权利要求特征 → 生成 ≥4 组检索式 → 多源并发检索/多子智能体按源分工 → cutoff 硬过滤/同族去重/抵触申请单列 → 逐字证据对照 → A–G 审查辅助报告草稿**。
+
+> **免责声明**：本插件输出仅供审查辅助草稿，**不构成法律结论**。所有检索结果、特征对照、X/Y/A 线索与建议均须由具备资格的审查员/代理人人工复核；文献原文与法律状态以官方公报/登记簿为准。插件不自动判定 A26.3 充分公开、A26.4 清楚性/支持，也不输出「具备新颖性/创造性」「应当授权/驳回」等结论。
+
+- 仓库：<https://github.com/propzhang/dsh-patent-review>
+- 版本：v0.1.0（2026-12-29）
+- 运行环境：DSH `^0.4.0-rc.1`，Node.js ≥ 22；**零 npm 运行时依赖**（只用 Node 内置模块；客户端只用浏览器模块表里的 `react`）
+- 许可证：MIT
+
+---
+
+## 1. 功能一览
+
+| 能力 | 说明 |
+|---|---|
+| 本地解析 `patent_parse` | `.txt/.md/.xml/.docx/.pdf`、直接粘贴文本或公开号；抽取申请号/公开号/申请日/优先权日/公开日/申请人/发明人/IPC/CPC/摘要/权利要求（独立/从属）/说明书；`cutoff = min(优先权日, 申请日)`。缺申请日/优先权日**不默认今天**，明确返回 `cutoff.missing` 并拦截检索（`needsInput`） |
+| 权要拆特征 | 按分号/编号/「其特征在于」/长句逗号拆分独立权利要求为 `F1..Fn`，**逐字保留原文**；识别从属项；核心特征默认前两项（可被 `features_json` 覆盖） |
+| 检索式 | 由特征关键词 + 分类号（原文 IPC/CPC + 启发式）生成 ≥4 组：全要素、核心+分类号、单要素+分类号、英文/`site:patents.google.com`、分类号扩展；只发派生检索词/分类号，**绝不把权要/说明书全文放进外部 query** |
+| 多源检索 | Google Patents、DSH 官方 `web_search`（`web.search`）、OpenAlex（NPL）、EPO OPS（默认关，需凭据）、USPTO（默认关，需 key）、localCn（占位，未接入）；源开关关闭/未选择 → **绝不发请求**；并发、单请求超时、有限重试、退避、缓存、错误降级不崩 |
+| 过滤/排序/扩展 | 公开日 < cutoff 才进入现有技术；公开日 ≥ cutoff 剔除；**公开日 unknown 单列**不冒充合规现有技术；**抵触申请**（申请日 < cutoff 且公开日 ≥ cutoff）单列、不参与 X/Y；**公开日 ≥ cutoff 但缺申请日**单列为「抵触申请待确认」（不冒充抵触申请）；同号/同族合并保留最早公开；排序确定性（证据标签→得分→公开日→公开号）；`patent_expand` 取同族/引证/被引/相似 |
+| 证据对照 | 特征全文在候选权要/说明书/摘要中的**逐字子串**（允许 NFKC、空白归一化）才算命中；返回原文摘录 + 权项号/段落号/URL/抓取日；仅关键词重合 ≥50% 且 ≥2 个标「部分」；未取到原文标「未核验」；**未命中/未核验不编造证据** |
+| 报告 | `report.md`（A–G 节 + 免责声明 + 审计）、`candidates.json`、`matrix.json`、`queries.json`、`advice_draft.json`、`candidates.csv`、`audit.jsonl`、`manifest.json`（sha256、耗时、版本、源状态、检索式执行、隐私审计） |
+| 自动触发 | 内嵌 `patent-review` skill + 系统提示短规则；`/patent` 命令（`/patent review <path> --offline` 不经过模型） |
+| 多子智能体 | 默认开：按源派 2–4 个子智能体各自检索，回传 `seed_hits` JSON，主智能体汇总后 `patent_review` 去重/对照/出报告 |
+| 设置页 | 侧栏「专利审查设置」：源开关、多子智能体、检索深度、隐私模式、并发/超时、报告目录、凭据（只写不回显）——**自管配置 + `settings.section`**，详见 §5 |
+
+---
+
+## 2. 快速开始
+
+```bash
+# 在 DSH 中安装（推荐，见 INSTALL.md）
+# plugin_manager action="install_bundle" target="github:propzhang/dsh-patent-review"
+
+# 离线验证（不联网、不写 ~/.dsh）
+node scripts/smoke.mjs          # 用内置 fixture + seed 跑一次端到端，打印摘要与报告节
+
+# 单元/集成测试（零依赖，离线确定性）
+node --test test/*.test.mjs     # 期望：tests 60, pass 60, fail 0
+```
+
+对智能体说：
+
+> 「帮我审查这个专利文件，找对比文件并给审查建议草稿」+ 附件/本地路径；或直接粘贴权利要求。
+
+或使用命令（不经过模型，适合未公开申请）：
+
+```text
+/patent review C:\path\to\patent.txt --offline
+/patent review C:\path\to\patent.txt --cutoff 2021-11-25
+/patent status
+/patent runs
+/patent report <runId|报告目录> md
+/patent config
+/patent config test
+/patent help
+```
+
+---
+
+## 3. 安装
+
+见 [INSTALL.md](./INSTALL.md)。摘要：DSH 0.4 的插件管理器安装 GitHub 仓库 `propzhang/dsh-patent-review`，或 `link:<本地插件目录>`。**本插件零 npm 依赖**，不需要 `schemastery`/`cosmokit`/`@standard-schema/spec`；但 `plugin_manager` 的安装/移除可能触发 profile `node_modules` 的 hoist 依赖被 prune（影响其它依赖它们的插件，如 outbound-scrub），恢复办法见 INSTALL.md 的「hoist 依赖」一节。
+
+---
+
+## 4. 工具与命令
+
+### 4.1 智能体工具（8 个）
+
+| 工具 | 作用 | 关键入参 |
+|---|---|---|
+| `patent_review` | 主入口：解析→特征→检索式→多源检索→过滤/同族/抵触→详情→逐字证据→A–G 报告 | `file_path` / `text` / `publication_number`；`cutoff_date`；`features_json`；`seed_hits`；`sources`；`privacy`（`auto`/`strict`/`standard`）；`offline`；`allow_online`；`max_candidates`（5–100，默认 30）；`detail_top_n`（0–10，默认 8）；`out_dir`；`refresh` |
+| `patent_parse` | 只做本地解析 + 拆特征 + 生成检索式（**零外网**），供多子智能体先解析再分工 | `file_path` / `text` / `publication_number`；`cutoff_date`；`features_json` |
+| `patent_search` | 单条检索式对启用源并发检索；输出末尾含 `---SEED_HITS_JSON---`（`{source,status,seed_hits:[...]}`）供子智能体回传 | `query`（必填）；`sources`；`max_results`（1–30）；`language`（`zh`/`en`）；`offline`；`refresh` |
+| `patent_get` | 按公开号取 Google Patents 详情：标题/摘要/权利要求/说明书/同族/引证/相似/法律事件 | `publication_number`（必填）；`sections`；`refresh`；`offline` |
+| `patent_expand` | 按公开号扩展：`via=family\|cited\|citing\|similar` | `publication_number`、`via`（必填）；`max`；`refresh`；`offline` |
+| `patent_compare` | 特征×候选对照矩阵（逐字证据/部分/未命中/未核验） | `candidates`（必填）；`file_path` / `text` / `publication_number`；`features_json`；`cutoff_date`；`privacy`；`offline`；`refresh` |
+| `patent_report` | 报告管理：`action=read\|export\|list`；导出 `md/json/csv/all` | `report_dir` / `case_id`；`format`；`out_dir`；`limit` |
+| `patent_config` | 读写插件配置/凭据（与设置页同一份）：`get\|set\|reset\|status\|test` | `patch`；`credentials`（只写不回显）；`clearCredentials`；`source` |
+
+所有工具返回 `{ok, text}`；错误以 `专利审查错误：…` 结构化返回（不抛给会话）。`patent_*` 均为独立 Host 工具（不经模型代理执行）。
+
+### 4.2 `features_json` 格式
+
+```json
+[
+  { "id": "F1", "text": "一种钠离子电池的正极极片", "keywords": ["钠离子电池", "正极极片"], "keywords_en": ["sodium ion battery", "positive electrode sheet"], "core": true }
+]
+```
+
+- 也接受 `{"features":[...]}` 或字符串数组；`text` 必须是**权利要求原文片段**（证据按该文本逐字匹配，改写会改变命中）。
+- 省略 `keywords`/`keywords_en` 时由规则补全；`core` 省略时默认前两项为核心；`essential` 默认 `true`。
+- 建议：先 `patent_parse` 拿规则特征，人工/LLM 只做「合并同义、补英文词、标核心」，不要引入权要里没有的特征。
+
+### 4.3 `/patent` 命令
+
+在会话输入框执行；命令结果**不进入模型上下文**（只进本地会话日志），未公开申请推荐用这个通道：
+
+```text
+/patent review <本地路径|附件> [--offline] [--cutoff YYYY-MM-DD] [--out <dir>] [--max-candidates N] [--detail-top-n N] [--published] [--allow-online]
+/patent status
+/patent runs [n]
+/patent report <目录|runId> [md|json|csv|all] [--out <dir>]
+/patent config [test]
+/patent help
+```
+
+- `--offline` → `privacy=strict`、零外网；默认 `auto`（无公开号/草稿/公开日晚于今天 → strict）。
+- `--published` → `standard`（仅当用户确认已公开）；`--allow-online` 需与 `--published` 同用才生效。
+- 不传路径时，若命令带附件，尝试 `attachments.fileHostPath()` 解析保存路径。
+- 命令只输出摘要（截断 6000 字符），完整报告在报告目录。
+
+---
+
+## 5. 自动触发约定（给主智能体 / 子智能体）
+
+- 插件注册内嵌 skill `patent-review`（`modelInvocable` + `userInvocable`）与系统提示短规则 `patent-review:routing`（动态带当前源开关/多子智能体/深度）。
+- 触发：用户发来专利文件附件（含保存路径）、粘贴权利要求/说明书，或明确要求「审查/找对比文件/查新/新颖性/创造性/核验引用」。
+- 规则要点（完整见 skill 内容）：
+  1. 先 `patent_parse`（或直接 `patent_review`），**不要先凭记忆列对比文件**；
+  2. cutoff 缺失先问用户，不猜日期、不默认今天；
+  3. 无公开号/草稿/未公开 → `strict`，不得擅自 `allow_online=true`；未公开申请优先建议 `/patent review <path> --offline`；
+  4. 多子智能体默认开（见 §6）；
+  5. 结论只写「线索 + 依据 + 缺口」，固定带「建议草稿，不构成法律结论」；A26.3/A26.4 只写「需人工复核/未自动判定」；
+  6. 证据只引用工具返回的原文摘录与权项/段落定位；未命中/未核验照实写。
+
+---
+
+## 6. 多子智能体默认协议与 `seed_hits` JSON
+
+默认配置：`multiAgent = { enabled: true, maxAgents: 4, mode: "bySource" }`，`searchDepth = "standard"`。
+
+**何时派**（主智能体判断）：`multiAgent.enabled && 启用且已配置的源 ≥ 2 && searchDepth != "fast" && 当前不是子智能体`。满足时默认派 2–4 个子智能体按源分工；`fast` 或只有 1 个可用源时不必派，插件内部仍会并发扇出保底。
+
+**分工示例**（按当前启用且已配置的源分配，关闭/未配置的源不分配）：
+
+| 子智能体 | 只调用 | 说明 |
+|---|---|---|
+| googlePatents | `patent_search({query, sources:["googlePatents"], max_results:10})` | 专利检索；详细对照可对 1–2 篇 `patent_get` 附 `claims`/`descriptionText` |
+| webSearch | `patent_search({query, sources:["webSearch"], max_results:10})` | 官方 `web_search` 找公开号/线索；profile 无 provider 时返回 `not_configured`，如实回传 |
+| openAlex | `patent_search({query, sources:["openAlex"], max_results:10})` | NPL 论文线索（`NPL:W…` / `WEB:…` 记录） |
+| epoOps | `patent_search({query, sources:["epoOps"], max_results:10})` | 仅当已配置 EPO 凭据时分配 |
+
+**子智能体规则**：只做分配的一路；**不派孙**、不调用 `patent_review`、不写报告、不下结论、不往房间发消息；源状态 `disabled/not_configured/error/timeout` 时如实回传 `status` 与 `note`，不改用其它源、不编造命中。
+
+**回传 JSON**（`patent_search` 输出末尾 `---SEED_HITS_JSON---` 与 `---END_SEED_HITS_JSON---` 之间即此结构，可原样回传）：
+
+```json
+{
+  "source": "googlePatents",
+  "status": "ok",
+  "seed_hits": [
+    {
+      "publicationNumber": "CN110123456A",
+      "title": "一种钠离子电池正极极片及其制备方法",
+      "applicant": "某某公司",
+      "publicationDate": "2019-08-13",
+      "priorityDate": "2018-08-13",
+      "applicationDate": "2019-08-13",
+      "ipc": ["H01M4/62"],
+      "cpc": [],
+      "familyId": null,
+      "snippet": "…",
+      "url": "https://patents.google.com/patent/CN110123456A/zh",
+      "source": "googlePatents",
+      "claims": [{ "no": 1, "text": "1. …权要原文…" }],
+      "descriptionText": "[0001] …说明书原文（可选，用于逐字证据）…"
+    }
+  ]
+}
+```
+
+- `claims` 可为字符串数组或 `{no,text,independent?}`；也接受 `fullText`/`abstract`。附带原文的 seed 在 strict/离线也能做逐字证据对照（证据 URL/抓取日取 seed 或候选 URL）。
+- 主智能体把各子智能体 `seed_hits` 合并为一个数组传给 `patent_review(seed_hits=..., features_json=...)`；插件内部仍会并发查询已启用源（同检索式命中本地缓存，不会重复外呼）；seed 与内部结果按公开号/同族去重，并排除目标自身（同号 base）。
+- seed 中带 `claims`/`descriptionText` 但无公开日 → 会进「公开日 unknown」单列，不参与 X/Y；务必带上 `publicationDate`。
+
+`patent_search` 单条检索式由 `query` 直接指定；若要按源分配多组检索式，用 `patent_parse` 返回的 `queries`（每项含 `googleQ`/`webQuery`/`openAlexQuery`/`epoQuery`），或直接让子智能体用 `patent_search({query, sources:[<它的源>]})` 取对应字段。
+
+---
+
+## 7. 搜索源、设置页与配置
+
+### 7.1 数据源
+
+| 源 | 默认 | 行为 / 限制 |
+|---|---|---|
+| `googlePatents` | 开 | 免 key。检索 `GET {base}/xhr/query?url=…`，详情 `GET {base}/patent/<号>/zh\|en`；**非官方网页接口**，不保证稳定、可能 503/限流/改版/要求验证；单件、低频、限速（默认 1200ms 间隔）、24h 搜索缓存/7d 详情缓存、有限重试与退避。页面解析不到正文时标 `fetch_error`/「未核验」，不编造 |
+| `webSearch` | 开 | 直接调用 Host `ctx.get('web').search`（DSH 官方 `web_search`）；当前 profile 无可用 provider 时 `not_configured`（不发 HTTP）；可由主智能体先 `web_search` 再以 `seed_hits` 传入 |
+| `openAlex` | 开 | NPL 论文线索；免 key（共享日额度），可选 `OPENALEX_KEY`；401/403/429 降级为 `not_configured`；记录 `NPL:W…`，无公开号/公开日时按 NPL 规则过滤（有公开日且 <cutoff 可作 A 类线索；无全文，默认「未核验」） |
+| `epoOps` | 关 | 需 `EPO_OPS_KEY`/`EPO_OPS_SECRET` 或设置页凭据；未配置 → `not_configured` 且 0 请求；走 OPS `biblio-search`（题录/摘要级），**不提供 CN 全文**；个人邮箱注册的 consumer key 可能被 OPS 拒绝或配额受限，需自测 |
+| `uspto` | 关 | 需 `USPTO_API_KEY`；未配置 → `not_configured` 且 0 请求；按 USPTO Open Data Portal 文档的尽力实现，字段/端点可能随官方变更 |
+| `localCn` | 关 | **占位**：本地 CN 全量库/CNIPA 数据未接入，返回 `not_available`，不联网；因此 strict/离线通常没有可用对比文件库（除非有缓存或 `seed_hits`） |
+
+未接入/不采用的途径：CNIPA 官方数据（需授权/同步，未接入）、Google BigQuery 公共专利数据集（与在线 MVP 无关，未接入）、商业库（PatSnap/智慧芽等，无凭据/未对接）。法律状态以 CNIPA 登记/公报为准；Google Patents Legal 仅二次加工。
+
+### 7.2 设置页与自管配置（重要如实说明）
+
+- 设置页入口：DSH 设置对话框左侧「专利审查设置」（客户端 `client.js` 注册 `settings.section`，`id=patent-review`，`order=60`）；页面含搜索源开关、多子智能体并行、检索深度/隐私/并发/超时/限速、报告与候选、凭据输入（只写不回显）、测试全部源/单源、保存/恢复默认。
+- **当前实现是插件自管配置 + `settings.section` 设置页 + 同源桥 `POST /api/patent-review`，不是 DSH 原生 `Config`/`configForms` volatile 配置方案。**
+  - 配置不在 profile 的 `cordis.patch.yml`/原生 Config 里，而在数据目录：`~/.dsh/patent-review/config.json`（非敏感）、`credentials.json`（只写不回显，0600）、`runtime-state.json`（上次连通/运行）；缓存 `cache/`、报告 `reports/`。
+  - 保存后服务立即读取新配置（热生效，无需重启 DSH）；`/patent config` 命令、`patent_config` 工具、设置页读写同一份配置。
+  - `cordis.patch.yml` 仅声明插件与 `config.dataDir`/`config.reportDir`（可选覆盖数据/报告目录）；`dataDir` 也可由环境变量 `DSH_PATENT_REVIEW_DIR` 指定。
+  - 与原生 Config 方案差异：没有 DSH 配置 schema/设置表单自动生成、不参与 DSH 配置导出/迁移；数据随 `~/.dsh/patent-review` 走；设置页 UI 为插件自绘（内联样式 + DSH `--dsw-alias-*` token）。
+- **真实验证边界**：设置页客户端只用 stub React 做了加载/注册/渲染树测试（`test/api.test.mjs`、`test/plugin.test.mjs`），**尚未在真实 DSH Web GUI 中点击验证**（桥接口 `handleJson` 与注册逻辑有单测/模拟 ctx 覆盖）。如 GUI 中不可见或样式异常，优先检查：插件是否已被 DSH 加载（`list_plugins` 中 `patent-review` active）、客户端 bundle 是否注入、`/api/patent-review` 桥是否注册（Host 日志 `settings bridge registered`）。
+- 兼容性说明：本插件 `package.json` 的 `dsh.client.inject` 声明了 `@deepseek-ai/dsh-client-locale`、`dsh-client-ui-settings`、`dsh-client-ui-settings-general`、`dsh-client-ui-plugin-manager`；客户端只从模块表 `require('react')`，不 import 上述 UI 包的具体组件。
+
+### 7.3 配置项（`patent_config action=get/set` / 设置页 / `config.json`）
+
+| 键 | 默认 | 取值/说明 |
+|---|---|---|
+| `sources` | 见 §7.1 | 每个源布尔开关；关闭后任何路径都不发请求（`patent_get/expand` 直接报错提示，`patent_search`/`patent_review` 标 `disabled` 0 请求） |
+| `multiAgent` | `{enabled:true,maxAgents:4,mode:"bySource"}` | `maxAgents` 2–4；`mode` 仅 `bySource`；`enabled` 布尔 |
+| `searchDepth` | `standard` | `fast`（googlePatents 2 组，其它 1 组）/`standard`（gp 3 组，其它 2 组）/`deep`（全部） |
+| `privacyMode` | `auto` | `auto`/`strict`/`standard`；`strict` 全局强制零外网；`standard` 仍需请求级 `allow_online` 才允许无公开号在线 |
+| `concurrency` | 3 | 1–8（仅配置保留；`patent_review` 各源实际用 `Promise.all` 并发，`openAlex` 等逐查询顺序执行） |
+| `timeoutMs` | 20000 | 3000–120000；单 HTTP 请求超时 |
+| `rateLimitMs` | 1200 | 0–10000；Google Patents 最小请求间隔 |
+| `retryBaseMs` | 600 | 0–10000；重试退避基数（可重试状态：408/425/429/500/502/503/504） |
+| `maxCandidates` | 30 | 5–100；输出候选上限（`patent_review.max_candidates` 可覆盖） |
+| `detailTopN` | 8 | 0–15（工具入参上限 10）；取详情/证据对照的 Top N |
+| `openAlexPerPage` | 8 | 1–25；OpenAlex 每页条数 |
+| `cacheTtlMs` | 86400000 | 缓存 TTL（详情缓存至少 7 天） |
+| `reportDir` | `""` | 空= `<dataDir>/reports`；可设绝对路径 |
+| `pythonPath` | `""` | 可选：PDF 解析用 Python；也可用 `DSH_PATENT_PYTHON`/`DSH_PYTHON`/`PATENT_REVIEW_PYTHON` 或自动探测（含 DSH 自带 runtime Python） |
+
+凭据（只写不回显）：`credentials.epoOps.{consumerKey,consumerSecret}`、`credentials.uspto.apiKey`、`credentials.openAlex.apiKey`；环境变量 `EPO_OPS_KEY`/`EPO_OPS_SECRET`、`USPTO_API_KEY`、`OPENALEX_KEY`（文件优先于环境变量，空字符串不覆盖已有值）。`patent_config set` 的 `clearCredentials`/`reset` 可清除凭据分组；`reset` 恢复默认配置但保留凭据文件。
+
+---
+
+## 8. key 与隐私
+
+### 8.1 隐私模式
+
+| 模式 | 行为 |
+|---|---|
+| `strict` | 代码层白名单：仅本地解析 + 本地缓存/`localCn`（占位）/调用方传入的 `seed_hits`；`webSearch` 被跳过、所有在线源以 `offline=true` 只读缓存、详情不抓取；**外呼请求数 = 0**（`privacy.outboundRequests=0`、`audit=[]`；若自检发现 >0 会写警告）。触发：`privacy:"strict"`、`offline:true`、`privacyMode:"strict"`、`auto` 下无公开号/草稿关键词/公开日晚于今天 |
+| `standard` | 仅已公开文献；只发送派生检索词/分类号/公开号/日期，**绝不发送权利要求/说明书全文**；请求均记录到 `audit.jsonl`/`manifest.privacy.audit`（时间、来源、URL、queryHash；OpenAlex `api_key` 脱敏；不含凭据） |
+| `auto` | 默认：无公开号 / 正文或文件名含 `未公开|内部资料|申请稿|草稿|draft|confidential|…` / 公开日晚于今天 → `strict`；已公开（有公开号且公开日 ≤ 今天）→ `standard`；`standard` 请求下无公开号（如仅粘贴文本）仍会 strict，除非显式 `allow_online:true` 且 `privacy:"standard"` |
+
+> **strict ≠「主模型本地」**：普通会话中模型仍可能看到附件内容与工具返回摘要。未公开申请请用 `/patent review <path> --offline`（命令不经过模型；输入/结果只进本地会话日志）。strict 下插件不会自动降级联网，也不会编造候选。
+
+### 8.2 凭据处理
+
+- 存储：`~/.dsh/patent-review/credentials.json`（0600）或环境变量；不读系统其它凭据。
+- `getPublicConfig()`/`patent_config`/设置页/bridge 只返回 `configured` 布尔与是否来自文件，**绝不回显密钥值**；`credentials` 写入只接受已知分组/字段，空串不覆盖；日志不记录值；报告/缓存/审计不写入密钥（OpenAlex URL 中 `api_key` 参数经 `sanitizeUrl` 脱敏；`redactSecrets` 兜底 `Bearer`/`Basic`/`api_key=`/`token=` 等）。
+- `reset` 不删凭据文件；清除用 `clearCredentials`（设置页「清除」）。
+
+---
+
+## 9. 报告与审计
+
+默认报告目录：`~/.dsh/patent-review/reports/<公开号或申请号或 case>-<UTC 时间>-<runId 短哈希>/`（或 `out_dir`）。
+
+| 文件 | 内容 |
+|---|---|
+| `report.md` | **A** 初步结论草稿（X/Y/A/证据不足；抵触申请/待确认提示）；**B** 候选对比文件表 + B.1 抵触申请（单列）+ B.1.1 抵触申请待确认（缺申请日）+ B.2 公开日 unknown + 排除/同族说明；**C** 特征×证据矩阵（C.1 特征原文、C.2 矩阵、C.3 逐特征证据摘录：原文摘录/权项或段落/URL/抓取日/匹配类型）；**D** 逐权项简评（A22.2/A22.3 仅线索；从属项未自动分析）；**E** 附带检查（A26.3/A26.4 未自动判定）；**F** 源状态/检索式执行/隐私与外发审计/已知局限/耗时与版本；**G** 人工复核清单；固定免责声明 |
+| `candidates.json` | 合格候选（含得分明细、覆盖、标签）、`conflictApplications`、`conflictUnknown`、`undated`、`excluded`、`duplicates` |
+| `matrix.json` | 特征、advice、逐候选逐特征矩阵（命中/部分/未命中/未核验 + 证据） |
+| `queries.json` | 全部检索式（各源变体）+ 实际执行记录 + 各源状态 |
+| `advice_draft.json` | X/Y/A 草稿标签、候选补缺、说明 |
+| `candidates.csv` | 候选表（UTF-8） |
+| `audit.jsonl` | 每次对外请求一行（`at`/`source`/`url`/`queryHash`/`queryId`/`attempt`/`label`），严格模式为空 |
+| `manifest.json` | runId、插件/规则/特征/解析器/Node 版本、报告格式、目标元数据、cutoff、隐私/外呼审计、特征、检索式、源状态、计数、决策、警告、耗时、各文件 sha256 |
+
+- 报告生成后 `patent_report action=read/export/list` 可读取/导出；`out_dir` 指定输出目录；`patent_review` 返回 `reportDir`/`reportPath`/`files`。
+- 运行状态：`runtime-state.json` 记录各源最后状态与最近一次运行（`patent_config action=status`/`/patent status`）。
+- 证据等级：`hit`（逐字/空白归一化命中）> `partial`（关键词重合，明确不构成公开结论）> `miss`（有原文但未找到）> `unverified`（未取到原文/未做详情对照，不等于未公开）；`—` 表示已对照但无 X/Y/A 标签。
+
+---
+
+## 10. 数据源限制与已知局限
+
+1. **Google Patents 非官方接口**：`/xhr/query` 与详情页 HTML 无稳定性承诺，可能 503/429/验证码/改版；本插件只做单件、低频、限速、缓存、有限退避重试，不批量爬取、不绕验证码；失败时源状态 `error/timeout`，候选详情标「未核验」，不编造。
+2. **真实联网冒烟（2026-12-29，pc-beijing）**：通过本机代理对 `CN115832199B` 详情做了 1 次真实抓取，成功解析：标题「一种用于钠离子电池的正极极片及钠离子电池」、公开日 2022-12-02、权利要求 20 项、说明书段落 148、同族 24、被引 8（约 1.3s）。注意：仓库内置 `test/fixtures` 是**合成测试数据**（公司/日期/权要均为虚构示例），与真实 CN115832199B 记录不同，仅用于确定性离线测试。若本机直连 Google 不通，需让 DSH 进程走代理（本次用 `HTTPS_PROXY` + Node 24 `NODE_USE_ENV_PROXY=1`）；插件自身不设代理。
+3. **EPO OPS**：默认关；需免费注册 consumer key/secret；个人邮箱申请可能被拒/配额受限；仅做题录级 `biblio-search`；**不含 CN 全文**；未做付费额度统计；401/403/400 → `not_configured`。
+4. **USPTO**：默认关；需 `USPTO_API_KEY`；按 Open Data Portal 文档尽力实现，接口/字段可能变动；未配置不发请求。
+5. **CNIPA 数据未接入**；`localCn` 仅占位；因此 strict/离线通常没有本地对比文件库（只能靠缓存或 `seed_hits`）。BigQuery 公共专利数据集（含 CNIPA 部分）未接入（与在线 MVP 无关；无 GCP 凭据/成本不适用）。
+6. **同族去重**：基于同号 base（CN…A/B）、`familyId`、详情页 Family 链接的并查集；跨局同族可能识别不全；保留最早公开日，重复项进 `duplicates`。
+7. **抵触申请**：仅按日期规则筛（申请日 < cutoff 且公开日 ≥ cutoff）；缺申请日的晚公开文献单列为「抵触申请待确认」；是否构成抵触申请、是否同日申请、是否同族需人工核对。
+8. **证据对照**：只做逐字/NFKC/空白归一化子串与关键词部分重合；不做语义、等同、隐含公开、结合启示判断；`partial` 不是公开结论；`miss` 不等于未公开；`unverified` 不填证据。PDF 扫描件无文本层会报错提示提供文本/Word/XML/OCR；PDF 需 Python + `pypdf`（可用 `pythonPath` 指定）。
+9. **A26.3/A26.4**：不自动判定；仅 G 节人工复核清单提示。
+10. **设置页**：自管配置 + `settings.section`，非原生 Config/configForms；真实 GUI 未实测（仅 stub 渲染测试）；bridge 为同源 `POST /api/patent-review`，若 Host `connection.fetch.register` 不可用则设置页不可用（工具/命令不受影响，日志会提示 `settings bridge skipped`）。
+11. **多子智能体**：插件只提供 skill/系统提示约定与 `patent_search` 的 `seed_hits` 输出，不强制/不自动创建子智能体；是否派由主智能体按 skill 规则决定。
+12. **并发**：`concurrency` 配置项目前仅保留/展示，未用于限制实际并发度（各源 `Promise.all` 并发、每源查询顺序执行）；单源请求由 `rateLimitMs` 串行限速。
+13. **测试覆盖边界**：`client.js` 仅 stub React 测试（未真实 GUI）；PDF 测试在本机有 `pypdf` 时通过，无后端时自动 `skip`；真实联网不在自动测试内（离线确定性）；`/xhr/query` 真实搜索未做联网断言（仅详情真实冒烟 1 次）。
+
+---
+
+## 11. 测试
+
+```bash
+node --test test/*.test.mjs     # 60 tests（Node 24 实测全绿；零外部依赖、离线确定性）
+node scripts/smoke.mjs          # 离线端到端冒烟（0 外呼）
+node scripts/smoke.mjs --online # 可选：真实 Google Patents 详情抓取 1 次
+```
+
+覆盖（见 `test/`）：
+
+- `parse.test.mjs`：txt/XML/DOCX（+PDF 可选）解析、字段、权要拆分、从属识别、cutoff 规则与缺失拦截、隐私判定、错误输入。
+- `features.test.mjs`：权要拆特征（原文保留、核心标记、方法权项）、检索式 ≥4 组、按源/深度分配、`features_json` 覆盖、关键词/分类号。
+- `sources.test.mjs`：mock HTTP（`node:http`）下的 Google Patents 检索/详情、缓存/离线、源关闭 0 请求、EPO/USPTO 无凭据 0 请求与凭据后 mock、OpenAlex、webSearch（官方服务/关闭/离线 0 调用）、503 降级、超时、解析器容错。
+- `evidence.test.mjs`：cutoff 过滤、公开日 unknown、抵触申请、抵触申请待确认、同族去重保留最早、排序确定性、逐字/归一化/部分/未命中/未核验、X/Y/A、`patent_compare` 矩阵。
+- `review.test.mjs`：`patent_review` 端到端（mock）：X/Y、抵触单列、同族、A–G、审计与文件；strict/offline 0 外呼；seed 离线证据；离线复用缓存；源开关；多子智能体搜索源；仅公开号需 cutoff；compare/report/config。
+- `api.test.mjs`：配置校验/持久化/重置、凭据只写不回显、设置桥 state/save/health/test、命令 tokenize/review `--offline`/附件/错误、skill/路由文本、seed 归一化、client stub、package manifest。
+- `plugin.test.mjs`：`apply()` 注册 8 工具/命令/skill/提示段/桥；缺 cutoff 拦截；`conflictUnknown` 报告 B.1.1；client 加载态与已加载态 stub 渲染。
+
+测试全部离线（mock HTTP + fixtures），不访问真实网络、不读写 `~/.dsh`（使用临时目录）；`test/fixtures` 为合成数据。`test/helpers/mock.mjs` 提供 mock 服务器、`makeService`/`fakeWeb`/`fixturePath`/`tempDir`。
+
+---
+
+## 12. 开发与目录
+
+```text
+dsh-patent-review/
+├── package.json / cordis.patch.yml / icon.svg / LICENSE / README.md / INSTALL.md / CHANGELOG.md
+├── client.js                 # 设置页（settings.section）
+├── locale/{zh-CN,en}.json    # 插件市场标题/描述
+├── docs/DETAIL.md            # 插件详情页
+├── lib/
+│   ├── index.js              # Host 入口：8 工具 + /patent 命令 + skill + 系统提示段 + 设置桥
+│   ├── service.js            # 解析→检索→过滤→详情→证据→报告编排
+│   ├── tools.js / commands.js / skill.js / bridge.js
+│   ├── config.js / cache.js / http.js / util.js / zip.js
+│   ├── parse.js / features.js / evidence.js / html.js / report.js / format.js
+│   └── sources/{index,googlePatents,openAlex,epoOps,uspto,webSearch,localCn}.js
+├── scripts/{smoke.mjs,make-fixtures.py}
+└── test/{*.test.mjs,helpers/mock.mjs,fixtures/*}
+```
+
+- 无构建步骤；改 `lib/` 后 DSH 需重载插件（或重启 DSH）生效；`client.js` 改动需重启/刷新客户端 bundle（本次发布未做 HMR 验证）。
+- `scripts/make-fixtures.py` 用带 `python-docx` + `pypdf` 的 Python 重新生成 DOCX/PDF fixture。
+- 可注入测试点（仅测试用，不影响默认线上地址）：`createService({fetchImpl, endpoints})`，各 source 工厂接收 `fetchImpl`/`endpoints`（测试里指向 `127.0.0.1` mock）；默认端点仍为 `https://patents.google.com`、`https://api.openalex.org`、`https://ops.epo.org/3.2/…`、`https://api.uspto.gov`。
+
+---
+
+## 13. 回滚
+
+- 禁用：`plugin_manager action="set_bundle" target="@local/dsh-patent-review" enabled=false`（或 GUI 插件管理里关闭）。
+- 卸载：`plugin_manager action="remove_bundle" target="@local/dsh-patent-review"`；若 profile 的 `node_modules` 中 `@deepseek-ai/schemastery`、`@deepseek-ai/cosmokit`、`@standard-schema/spec` 被 prune，按 INSTALL.md 恢复。
+- 配置/数据：`~/.dsh/patent-review/`（config/credentials/runtime-state/cache/reports）可整体备份或删除；卸载插件不会自动删除。回滚到安装前完全恢复：用安装备份里的 profile `package.json`/`cordis.patch.yml`/`pnpm-lock.yaml` 覆盖并重启 DSH。
+- 本次发布在 pc-beijing 的安装备份/记录见运维目录 `patent-search-research-20261229/patent-review-plugin-build-20261229.md`（不在本仓库内）。

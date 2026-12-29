@@ -1,0 +1,6 @@
+- insert:
+    - id: patent-review
+      name: '@local/dsh-patent-review'
+      config:
+        dataDir: ''
+        reportDir: ''

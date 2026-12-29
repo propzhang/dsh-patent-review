@@ -1,0 +1,109 @@
+{
+  "results": {
+    "total_num_results": 8,
+    "cluster": [
+      {
+        "result": [
+          {
+            "patent": {
+              "publication_number": "CN110123456A",
+              "title": "一种钠离子电池正极极片及其制备方法",
+              "assignee": "宁德某某科技有限公司",
+              "publication_date": "2019-08-13",
+              "priority_date": "2018-08-13",
+              "filing_date": "2019-08-13",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "本发明公开了一种钠离子电池正极极片，包括集流体和设置在集流体至少一侧表面的活性物质层，活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN110123456B",
+              "title": "一种钠离子电池正极极片及其制备方法",
+              "assignee": "宁德某某科技有限公司",
+              "publication_date": "2019-12-10",
+              "priority_date": "2018-08-13",
+              "filing_date": "2019-08-13",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "授权公告文本：一种钠离子电池正极极片及其制备方法。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN111222333A",
+              "title": "钠离子电池正极极片及电池",
+              "assignee": "江苏某某电池有限公司",
+              "publication_date": "2020-06-02",
+              "priority_date": "2019-06-02",
+              "filing_date": "2020-06-02",
+              "family_id": "F-D2",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "正极极片包括集流体和设置在集流体至少一侧表面的活性物质层，活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN111222333B",
+              "title": "钠离子电池正极极片及电池",
+              "assignee": "江苏某某电池有限公司",
+              "publication_date": "2021-01-05",
+              "priority_date": "2019-06-02",
+              "filing_date": "2020-06-02",
+              "family_id": "F-D2",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "授权公告文本：钠离子电池正极极片及电池。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN112333444A",
+              "title": "钠离子电池正极极片及其活性物质层厚度控制",
+              "assignee": "上海某某材料有限公司",
+              "publication_date": "2020-12-01",
+              "priority_date": "2020-01-01",
+              "filing_date": "2020-12-01",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "钠离子电池正极活性材料的平均粒径为2μm至8μm；活性物质层的单侧厚度为40μm至90μm。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN113444555A",
+              "title": "一种钠离子电池正极极片",
+              "assignee": "深圳某某科技有限公司",
+              "publication_date": "2022-01-15",
+              "priority_date": "2021-10-01",
+              "filing_date": "2021-10-01",
+              "ipc": ["H01M4/62"],
+              "snippet": "正极极片包括集流体和设置在集流体至少一侧表面的活性物质层。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN114555666A",
+              "title": "一种电池正极极片",
+              "assignee": "某公司",
+              "publication_date": "2022-03-01",
+              "priority_date": "2021-12-01",
+              "filing_date": "2021-12-01",
+              "ipc": ["H01M4/62"],
+              "snippet": "一种电池正极极片，包括集流体和活性物质层。"
+            }
+          },
+          {
+            "patent": {
+              "publication_number": "CN115832199A",
+              "title": "一种钠离子电池的正极极片及其制备方法、钠离子电池",
+              "assignee": "北京某某新能源科技有限公司",
+              "publication_date": "2022-12-27",
+              "priority_date": "2021-11-25",
+              "filing_date": "2022-11-25",
+              "ipc": ["H01M4/62", "H01M10/054"],
+              "snippet": "本申请（目标专利自身）的公开文本。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

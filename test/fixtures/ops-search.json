@@ -1,0 +1,35 @@
+{
+  "ops:world-patent-data": {
+    "ops:biblio-search": {
+      "@total-result-count": "1",
+      "ops:search-result": {
+        "ops:exchange-documents": [
+          {
+            "ops:exchange-document": {
+              "@country": "CN",
+              "@doc-number": "110123456",
+              "@kind": "A",
+              "bibliographic-data": {
+                "invention-title": [{ "@lang": "zh", "$": "一种钠离子电池正极极片及其制备方法" }],
+                "parties": {
+                  "applicants": {
+                    "applicant": [{ "applicant-name": { "name": { "$": "宁德某某科技有限公司" } } }]
+                  }
+                },
+                "publication-reference": {
+                  "document-id": [{ "@document-id-type": "docdb", "country": "CN", "doc-number": "110123456", "kind": "A", "date": { "$": "20190813" } }]
+                },
+                "priority-claims": {
+                  "priority-claim": [{ "document-id": [{ "date": { "$": "20180813" } }] }]
+                },
+                "classifications-ipcr": {
+                  "classification-ipcr": [{ "text": { "$": "H01M 4/62" } }, { "text": { "$": "H01M 10/054" } }]
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

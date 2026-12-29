@@ -1,0 +1,40 @@
+{
+  "meta": { "count": 2 },
+  "results": [
+    {
+      "id": "https://openalex.org/W2000000001",
+      "display_name": "Sodium ion battery positive electrode materials: a review",
+      "publication_date": "2020-05-01",
+      "publication_year": 2020,
+      "doi": "https://doi.org/10.1000/test-npl-1",
+      "type": "review",
+      "cited_by_count": 42,
+      "primary_location": {
+        "landing_page_url": "https://example.org/npl-1",
+        "source": { "display_name": "Journal of Test Batteries" }
+      },
+      "authorships": [
+        { "author": { "display_name": "Alice Zhang" } },
+        { "author": { "display_name": "Bob Li" } }
+      ],
+      "abstract_inverted_index": {
+        "This": [0], "review": [1], "summarizes": [2], "sodium": [3], "ion": [4], "battery": [5], "positive": [6], "electrode": [7], "materials": [8]
+      }
+    },
+    {
+      "id": "https://openalex.org/W2000000002",
+      "display_name": "Recent progress on sodium ion batteries after the cutoff",
+      "publication_date": "2022-06-01",
+      "publication_year": 2022,
+      "doi": "https://doi.org/10.1000/test-npl-2",
+      "type": "article",
+      "cited_by_count": 3,
+      "primary_location": {
+        "landing_page_url": "https://example.org/npl-2",
+        "source": { "display_name": "Journal of Test Batteries" }
+      },
+      "authorships": [{ "author": { "display_name": "Carol Wang" } }],
+      "abstract_inverted_index": { "Late": [0], "publication": [1] }
+    }
+  ]
+}

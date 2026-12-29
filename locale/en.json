@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Patent review assistant",
+    "description": "Patent examination assistant for DeepSeek Harness: local parsing, multi-source prior-art search, verbatim feature-evidence matrix, and an A–G draft report. Multi-agent search is on by default and every source has its own switch.",
+    "detail": "docs/DETAIL.md"
+  }
+}

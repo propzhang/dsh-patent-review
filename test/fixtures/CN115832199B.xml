@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<patent-document>
+  <bibliographic-data>
+    <publication-number>CN115832199B</publication-number>
+    <application-number>CN202211234567.8</application-number>
+    <application-date>2022.11.25</application-date>
+    <priority-date>2021.11.25</priority-date>
+    <publication-date>2023.01.10</publication-date>
+    <applicant>北京某某新能源科技有限公司</applicant>
+    <inventor>张三;李四</inventor>
+    <invention-title>一种钠离子电池的正极极片及其制备方法、钠离子电池</invention-title>
+    <ipc>H01M 4/62; H01M 10/054</ipc>
+    <cpc>H01M4/62; H01M10/054</cpc>
+  </bibliographic-data>
+  <abstract><p>本发明公开了一种钠离子电池的正极极片及其制备方法、钠离子电池。所述正极极片包括集流体和设置在所述集流体至少一侧表面的活性物质层。</p></abstract>
+  <claims>
+    <claim-text>1. 一种钠离子电池的正极极片，其特征在于，包括集流体和设置在所述集流体至少一侧表面的活性物质层；所述活性物质层包括钠离子电池正极活性材料、导电剂和粘结剂；所述钠离子电池正极活性材料的平均粒径为2μm至8μm；所述活性物质层的单侧厚度为40μm至90μm。</claim-text>
+    <claim-text>2. 根据权利要求1所述的正极极片，其特征在于，所述导电剂包括导电炭黑。</claim-text>
+    <claim-text>3. 根据权利要求1所述的正极极片，其特征在于，所述粘结剂包括聚偏氟乙烯。</claim-text>
+  </claims>
+  <description><p>[0001] 本发明属于电池技术领域。</p><p>[0002] 本发明提供一种钠离子电池的正极极片，包括集流体和设置在所述集流体至少一侧表面的活性物质层。</p></description>
+</patent-document>
