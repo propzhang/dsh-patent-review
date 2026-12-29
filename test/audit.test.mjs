@@ -334,7 +334,8 @@ test('P1-8 外呼失败审计：review/search/detail 失败与重试尝试计入
   mock.resetCounts()
   const { service: s3 } = makeService({ mock, patch: { ...GP_ONLY, detailTopN: 1 } })
   const rd = await s3.review({ file_path: TXT })
-  assert.equal(mock.counts.googlePatentsDetail, 3, '1 个详情 × 3 次尝试')
+  // detailTopN=1 时，首个详情失败会回退尝试下一候选（候选尝试上限 2×N=2），因此为 2 个详情 × 3 次尝试
+  assert.equal(mock.counts.googlePatentsDetail, 6, '回退 2 个详情候选 × 3 次尝试')
   assert.equal(rd.sourceStatus.googlePatents.requests, mock.total())
   assert.equal(rd.privacy.outboundRequests, mock.total())
   assert.equal(rd.privacy.audit.length, mock.total())

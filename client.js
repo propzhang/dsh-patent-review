@@ -44,7 +44,15 @@ window.__ModuleLoader__.load({
       { key: 'localCn', label: '本地 CN 库（占位）', desc: '默认关；本地 CN 全量库未接入，返回 not_available，不联网', keys: [] },
     ];
     const KEY_LABELS = { consumerKey: 'Consumer key', consumerSecret: 'Consumer secret', apiKey: 'API key' };
-    const EMPTY_CREDS = { epoOps: { consumerKey: '', consumerSecret: '' }, uspto: { apiKey: '' }, openAlex: { apiKey: '' } };
+    const EMPTY_CREDS = { epoOps: { consumerKey: '', consumerSecret: '' }, uspto: { apiKey: '' }, openAlex: { apiKey: '' }, proxy: { username: '', password: '' } };
+    const PROXY_TEST_STATUS = {
+      ok: { label: '代理链路正常', tone: C.ok },
+      target_blocked: { label: '目标站点被限流/反爬（代理可达）', tone: C.warn },
+      proxy_auth: { label: '代理认证失败', tone: C.err },
+      proxy_unreachable: { label: '代理不可达', tone: C.err },
+      no_proxy: { label: '当前直连（未发测试请求）', tone: C.idle },
+      disabled: { label: 'strict：未测试（零外呼）', tone: C.idle },
+    };
 
     const HEALTH = {
       ok: { label: '上次连通 ok', tone: C.ok },
@@ -54,6 +62,7 @@ window.__ModuleLoader__.load({
       not_configured: { label: '未配置', tone: C.warn },
       not_available: { label: '未接入', tone: C.idle },
       disabled: { label: '未启用', tone: C.idle },
+      blocked: { label: '上次被限流/反爬', tone: C.warn },
     };
 
     function api(op, extra) {
@@ -74,6 +83,7 @@ window.__ModuleLoader__.load({
       return {
         sources: Object.assign({ webSearch: true, googlePatents: true, epoOps: false, uspto: false, openAlex: true, localCn: false }, c.sources || {}),
         multiAgent: Object.assign({ enabled: true, maxAgents: 4, mode: 'bySource' }, c.multiAgent || {}),
+        proxy: Object.assign({ mode: 'auto', url: '', noProxy: '' }, c.proxy || {}),
         searchDepth: c.searchDepth || 'standard',
         privacyMode: c.privacyMode || 'auto',
         concurrency: c.concurrency == null ? 3 : c.concurrency,
@@ -259,6 +269,8 @@ window.__ModuleLoader__.load({
       const [creds, setCreds] = useState(JSON.parse(JSON.stringify(EMPTY_CREDS)));
       const [busy, setBusy] = useState('');
       const [testing, setTesting] = useState('');
+      const [proxyTest, setProxyTest] = useState(null);
+      const [proxyTesting, setProxyTesting] = useState(false);
       const [notice, setNotice] = useState(null);
       const [error, setError] = useState('');
 
@@ -278,11 +290,12 @@ window.__ModuleLoader__.load({
       function patchForm(key, value) { setForm(function (f) { return Object.assign({}, f, { [key]: value }); }); }
       function toggleSource(key, value) { setForm(function (f) { return Object.assign({}, f, { sources: Object.assign({}, f.sources, { [key]: value }) }); }); }
       function patchMulti(key, value) { setForm(function (f) { return Object.assign({}, f, { multiAgent: Object.assign({}, f.multiAgent, { [key]: value }) }); }); }
+      function patchProxy(key, value) { setForm(function (f) { return Object.assign({}, f, { proxy: Object.assign({}, f.proxy, { [key]: value }) }); }); }
       function cred(grp, field, value) { setCreds(function (c) { const n = JSON.parse(JSON.stringify(c)); n[grp][field] = value; return n; }); }
 
       function buildCredentials() {
         const out = {};
-        ['epoOps', 'uspto', 'openAlex'].forEach(function (grp) {
+        ['epoOps', 'uspto', 'openAlex', 'proxy'].forEach(function (grp) {
           const fields = {};
           Object.keys(creds[grp] || {}).forEach(function (f) { if (String(creds[grp][f] || '').trim()) fields[f] = String(creds[grp][f]).trim(); });
           if (Object.keys(fields).length) out[grp] = fields;
@@ -292,9 +305,17 @@ window.__ModuleLoader__.load({
 
       function save() {
         if (!form) return;
+        const proxy = form.proxy || { mode: 'auto', url: '', noProxy: '' };
+        const proxyUrl = String(proxy.url || '').trim();
+        const proxyNo = String(proxy.noProxy || '').trim();
+        if (proxy.mode === 'manual' && !proxyUrl) { setNotice({ tone: 'error', text: '保存失败：手动模式需填写代理地址（或改用自动/关闭）' }); return; }
+        if (proxyUrl && !/^https?:\/\//i.test(proxyUrl)) { setNotice({ tone: 'error', text: '保存失败：代理地址仅支持 http:// 或 https://（不支持 SOCKS）' }); return; }
+        if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(proxyUrl) || /^[^/]*@/.test(proxyUrl)) { setNotice({ tone: 'error', text: '保存失败：代理地址不能内嵌用户名/密码，请填到代理用户名/密码输入框' }); return; }
+        if (proxyNo.length > 500) { setNotice({ tone: 'error', text: '保存失败：不走代理列表过长（上限 500 字符）' }); return; }
         const patch = {
           sources: form.sources,
           multiAgent: { enabled: !!form.multiAgent.enabled, maxAgents: Number(form.multiAgent.maxAgents) || 4, mode: form.multiAgent.mode || 'bySource' },
+          proxy: { mode: proxy.mode || 'auto', url: proxyUrl, noProxy: proxyNo },
           searchDepth: form.searchDepth,
           privacyMode: form.privacyMode,
           concurrency: Number(form.concurrency),
@@ -344,6 +365,14 @@ window.__ModuleLoader__.load({
         }).catch(function (e) { setNotice({ tone: 'error', text: '测试失败：' + e.message }); }).finally(function () { setTesting(''); });
       }
 
+      function runProxyTest() {
+        setProxyTesting(true); setNotice(null);
+        api('testProxy').then(function (json) {
+          applyState(json);
+          setProxyTest(json.proxyTest || null);
+        }).catch(function (e) { setNotice({ tone: 'error', text: '代理测试失败：' + e.message }); }).finally(function () { setProxyTesting(false); });
+      }
+
       if (error) {
         return h('div', { style: { padding: 24, color: C.text, background: C.bg, minHeight: '100%' } },
           h(Notice, { tone: 'error' }, error + '（请确认插件 Host 已加载；设置桥 /api/patent-review 可用）'),
@@ -358,7 +387,7 @@ window.__ModuleLoader__.load({
       return h('div', { style: { padding: '20px 24px 32px', maxWidth: 920, margin: '0 auto', color: C.text, background: C.bg, minHeight: '100%', fontFamily: 'inherit', fontSize: 13, lineHeight: 1.6 } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' } },
           h('div', { style: { fontSize: 18, fontWeight: 600 } }, '专利审查助手设置'),
-          h(Pill, { tone: C.brand }, 'v' + (state.version || '0.1.0')),
+          h(Pill, { tone: C.brand }, 'v' + (state.version || '0.1.2')),
           h(Pill, { tone: C.idle }, '@local/dsh-patent-review')
         ),
         h('div', { style: { fontSize: 12.5, color: C.sub, marginBottom: 14, lineHeight: 1.6 } },
@@ -378,6 +407,75 @@ window.__ModuleLoader__.load({
               onToggleSource: toggleSource, onCred: cred, onClearCred: clearCred, onTest: runTest,
             });
           })
+        ),
+
+        h(Card, {
+          title: '网络代理',
+          desc: '可选：通过本机 HTTP(S) 代理访问检索源。自动=先读环境变量 HTTPS_PROXY/HTTP_PROXY/ALL_PROXY，再读 Windows 系统代理，直连兜底（PAC 自动配置脚本不支持，会提示而不直连）；关闭=始终直连。localhost/127.0.0.0/8/::1 始终不走代理。此设置只影响本插件的外呼请求。',
+          right: h(Button, { onClick: runProxyTest, disabled: proxyTesting || busy !== '' || testing !== '' }, proxyTesting ? '测试中…' : '测试代理'),
+        },
+          h(Row, { first: true, label: '代理模式', hint: 'auto=自动（环境变量 → Windows 系统代理 → 直连）；manual=手动地址；off=关闭（直连）' },
+            h(Select, {
+              value: (form.proxy && form.proxy.mode) || 'auto',
+              onChange: function (v) { patchProxy('mode', v); },
+              options: [{ value: 'auto', label: '自动 auto' }, { value: 'manual', label: '手动 manual' }, { value: 'off', label: '关闭 off' }],
+              width: 150,
+            })
+          ),
+          h(Row, { label: '手动代理地址', hint: '仅 http:// 或 https://；例 http://127.0.0.1:10808；不支持 SOCKS，也不要在地址里写用户名/密码' },
+            h(TextInput, {
+              value: (form.proxy && form.proxy.url) || '',
+              placeholder: 'http://127.0.0.1:10808', width: 320,
+              onChange: function (v) { patchProxy('url', v); },
+            })
+          ),
+          h(Row, { label: '不走代理', hint: '逗号或分号分隔；支持精确主机、后缀（如 .corp.local）、通配符 * 与 :端口；localhost/127.0.0.0/8/::1 始终不走代理' },
+            h(TextInput, {
+              value: (form.proxy && form.proxy.noProxy) || '',
+              placeholder: 'localhost,127.0.0.1,.corp.local', width: 320,
+              onChange: function (v) { patchProxy('noProxy', v); },
+            })
+          ),
+          h(Row, {
+            label: '代理认证（可选）',
+            badges: h(Pill, { tone: (state.credentials && state.credentials.proxy && state.credentials.proxy.configured) ? C.ok : C.idle },
+              (state.credentials && state.credentials.proxy && state.credentials.proxy.configured) ? '已配置（只写不回显）' : '未配置'),
+            hint: '仅写入本机 credentials.json，不回显；留空保持原值；清除请用下方按钮。',
+          },
+            h(TextInput, { type: 'password', autoComplete: 'new-password', value: creds.proxy.username, placeholder: '代理用户名', width: 150, onChange: function (v) { cred('proxy', 'username', v); } }),
+            h(TextInput, { type: 'password', autoComplete: 'new-password', value: creds.proxy.password, placeholder: '代理密码', width: 150, onChange: function (v) { cred('proxy', 'password', v); } }),
+            ((state.credentials && state.credentials.proxy && (state.credentials.proxy.fromFile || state.credentials.proxy.configured)))
+              ? h(Button, { onClick: function () { clearCred('proxy'); }, disabled: busy !== '' || proxyTesting }, '清除代理凭据')
+              : null
+          ),
+          (function () {
+            const r = (state.proxy && state.proxy.resolved) || null;
+            let text = '';
+            if (r && r.via && r.via !== 'unresolved') {
+              text = '当前路由：' + r.via + (r.proxyHost ? ' ' + r.proxyHost : '') + (r.source ? '（' + r.source + '）' : '') + (r.error && r.error.message ? ' — ' + r.error.message : '');
+            } else {
+              text = '当前路由：尚未解析（首次外呼或点「测试代理」后显示；auto 在真正外呼时才读取环境变量/系统代理）';
+            }
+            return h('div', { style: { fontSize: 12, color: C.sub, marginTop: 8, lineHeight: 1.6, wordBreak: 'break-word' } }, text);
+          })(),
+          proxyTest ? (function () {
+            const meta = PROXY_TEST_STATUS[proxyTest.status] || { label: proxyTest.status || 'unknown', tone: C.sub };
+            const parts = [
+              h(Pill, { key: 'st', tone: meta.tone }, meta.label),
+              proxyTest.status ? h('span', { key: 'raw', style: { fontSize: 11.5, color: C.sub, marginLeft: 6 } }, '[' + proxyTest.status + ']') : null,
+              proxyTest.httpStatus ? h('span', { key: 'http', style: { marginLeft: 8 } }, 'HTTP ' + proxyTest.httpStatus) : null,
+              proxyTest.via ? h('span', { key: 'via', style: { marginLeft: 8 } }, 'via=' + proxyTest.via + (proxyTest.proxyHost ? ' proxy=' + proxyTest.proxyHost : '')) : null,
+              proxyTest.requests !== undefined ? h('span', { key: 'req', style: { marginLeft: 8 } }, '请求 ' + proxyTest.requests + ' 次') : null,
+              proxyTest.errorCode ? h('span', { key: 'code', style: { marginLeft: 8, color: C.err } }, proxyTest.errorCode) : null,
+              (proxyTest.proxy && proxyTest.proxy.url) ? h('span', { key: 'purl', style: { marginLeft: 8 } }, '代理 ' + proxyTest.proxy.mode + ' ' + proxyTest.proxy.url) : null,
+              proxyTest.durationMs !== undefined ? h('span', { key: 'dur', style: { marginLeft: 8 } }, proxyTest.durationMs + 'ms') : null,
+            ].filter(Boolean);
+            return h('div', { style: { marginTop: 10, padding: '8px 10px', borderRadius: 8, background: C.layer2, border: '1px solid ' + C.border, fontSize: 12.5 } },
+              h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 } }, parts),
+              proxyTest.note ? h('div', { style: { marginTop: 4, color: C.text, wordBreak: 'break-word' } }, proxyTest.note) : null,
+              proxyTest.hint ? h('div', { style: { marginTop: 4, color: C.warn, wordBreak: 'break-word' } }, '提示：' + proxyTest.hint) : null
+            );
+          })() : null
         ),
 
         h(Card, { title: '多子智能体并行', desc: '默认开：当已启用且已配置的源 ≥ 2 且检索深度不是「快速」时，主智能体按源派 2–4 个子智能体分工检索并回传 seed_hits，主智能体汇总后调用 patent_review；子智能体只做一路、不派孙。插件内部并发扇出作为保底。' },
@@ -422,7 +520,7 @@ window.__ModuleLoader__.load({
 
         h('div', { style: { marginTop: 16, fontSize: 11.5, color: C.sub, lineHeight: 1.7 } },
           h('div', null, '本页与 /patent config 命令、patent_config 工具读写同一份配置；也可直接编辑 ~/.dsh/patent-review/config.json（非敏感项）。'),
-          h('div', null, '凭据也可用环境变量：EPO_OPS_KEY / EPO_OPS_SECRET、USPTO_API_KEY、OPENALEX_KEY。插件不读取系统其它凭据。'),
+          h('div', null, '凭据也可用环境变量：EPO_OPS_KEY / EPO_OPS_SECRET、USPTO_API_KEY、OPENALEX_KEY。插件不读取系统其它凭据（代理设置仅用本页保存的代理凭据/系统代理地址，不读取其它密码）。'),
           h('div', null, '未公开申请建议用 /patent review <path> --offline（不经过模型）；普通会话 strict 仅保证插件零外网，主模型仍可能看到附件内容/工具摘要。'),
           h('div', null, '数据源限制：Google Patents 为非官方网页接口，可能 503/限流/改版；localCn 仅占位；法律状态以 CNIPA 官方为准。报告仅供审查辅助草稿，不构成法律结论。')
         )

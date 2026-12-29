@@ -88,7 +88,7 @@ test('plugin apply(): 注册 8 工具 + /patent 命令 + skill + 系统提示段
   const health = await call({ op: 'health' })
   assert.equal(health.status, 200)
   assert.equal(health.json.ok, true)
-  assert.equal(health.json.version, '0.1.1')
+  assert.equal(health.json.version, '0.1.2')
   const save = await call({ op: 'save', patch: { searchDepth: 'fast' }, credentials: { uspto: { apiKey: 'APPLY-TOP-SECRET-KEY' } } })
   assert.equal(save.status, 200)
   assert.equal(save.json.config.searchDepth, 'fast')
@@ -183,7 +183,7 @@ test('client settings page: 加载态与已加载态均可渲染（stub React，
     assert.ok(captured)
     const dataDir = tempDir('dsh-pr-client-')
     const svc = createService({ dataDir, log: () => {} })
-    const state = { ok: true, action: 'state', version: '0.1.1', ...svc.configStore.getPublicConfig() }
+  const state = { ok: true, action: 'state', version: '0.1.2', ...svc.configStore.getPublicConfig() }
     const form = JSON.parse(JSON.stringify(state.config))
     const collect = (node, out = []) => {
       if (node === null || node === undefined || node === false) return out
@@ -200,7 +200,7 @@ test('client settings page: 加载态与已加载态均可渲染（stub React，
       createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
       useState: (initial) => {
         if (mode === 'loading') return [initial, () => {}]
-        const seq = [state, form, { epoOps: { consumerKey: '', consumerSecret: '' }, uspto: { apiKey: '' }, openAlex: { apiKey: '' } }, '', '', null, '']
+        const seq = [state, form, { epoOps: { consumerKey: '', consumerSecret: '' }, uspto: { apiKey: '' }, openAlex: { apiKey: '' }, proxy: { username: '', password: '' } }, '', '', null, false, null, '']
         return [seq[fakeReact._i++], () => {}]
       },
       useEffect: () => {},

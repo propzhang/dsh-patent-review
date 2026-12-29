@@ -303,8 +303,11 @@ test('patent_compare：输出 特征×候选 对照矩阵（mock 详情，逐字
   assert.ok(row1.matrix.features[0].evidence[0].url)
   const row2 = r.rows.find((x) => x.publicationNumber === 'CN112333444A')
   assert.equal(row2.matrix.summary.hits, 2)
-  assert.equal(row2.matrix.summary.partials, 1)
-  assert.equal(row2.matrix.features[1].status, 'miss')
+  // 分池 + 清洗后的关键词：F1/F2/F3 为关键词部分命中（线索），F4/F5 逐字命中
+  assert.equal(row2.matrix.summary.partials, 3)
+  assert.equal(row2.matrix.summary.keywordPartials, 3)
+  assert.equal(row2.matrix.features[1].status, 'partial')
+  assert.equal(row2.matrix.features[1].evidence[0].kind, 'keyword')
   const row3 = r.rows.find((x) => x.publicationNumber === 'CN999999999A')
   assert.equal(row3.matrix.detailAvailable, false)
   assert.match(row3.fetchError, /404/)

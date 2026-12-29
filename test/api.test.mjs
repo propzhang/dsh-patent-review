@@ -108,7 +108,7 @@ test('settings bridge: state/save/health/unknown/invalid; secrets never echoed',
     const h = await call({ op: 'health' })
     assert.equal(h.status, 200)
     assert.equal(h.json.ok, true)
-    assert.equal(h.json.version, '0.1.1')
+  assert.equal(h.json.version, '0.1.2')
     const st = await call({ op: 'state' })
     assert.equal(st.status, 200)
     assert.equal(st.json.ok, true)
@@ -294,7 +294,7 @@ test('client module: factory returns settings.section registration and page comp
 test('package manifest: zero runtime deps, client export, dsh manifest, engines', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, '@local/dsh-patent-review')
-  assert.equal(pkg.version, '0.1.1')
+  assert.equal(pkg.version, '0.1.2')
   assert.equal(pkg.type, 'module')
   assert.equal(pkg.exports['.'], './lib/index.js')
   assert.equal(pkg.exports['./client'], './client.js')
